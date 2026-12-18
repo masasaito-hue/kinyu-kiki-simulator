@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>金融危機シナリオ・シミュレーター</title>
+<meta name="claude:search" content="2026年12月時点の市場データを初期値にした、金融危機の下振れシナリオを試すツール。市場のもろさを6つの指標で採点し、AIバブル崩壊・利上げ・円キャリー巻き戻し・台湾・原油など12の引き金を組み合わせて、株・円・金・自分の資産・事業・日本の利払い負担への影響を計算する。1年間の確率で見た損失の分布、引き金ごとのストレステスト表、シナリオの保存と比較もできる。">
+<meta name="description" content="2026年12月時点の市場データで、金融危機の下振れシナリオと資産への影響を試算する学習用ツール。予測でも投資助言でもありません。">
+<meta property="og:title" content="金融危機シナリオ・シミュレーター（2026年12月版）">
+<meta property="og:description" content="市場のもろさの採点、12の引き金、資産と日本の財政への影響を試せる学習用ツール。Quest Vision 作成。予測でも投資助言でもありません。">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#011993">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0c1124);--pan:light-dark(#f0f4ff,#131a36);--card:light-dark(#ffffff,#18203f);
+--ink:light-dark(#1c2340,#e9edf8);--sub:light-dark(#4a5568,#bcc4dc);--note:light-dark(#5a6577,#a0a9c4);
+--line:light-dark(#e2e8f0,#2d3762);--navy:light-dark(#011993,#a9bbff);--blue:light-dark(#3788e9,#6aa8f3);
+--loss:light-dark(#c62828,#ff8080);--r1:light-dark(#fbe7e5,#33202c);--r2:light-dark(#f4c3bd,#5a2a36);--r3:light-dark(#e58f86,#86343f);
+--hd:#011993;--f:'Noto Sans JP','Hiragino Sans','Yu Gothic UI','Meiryo',system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 var(--f);overflow-x:clip;word-break:auto-phrase;line-break:strict;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-feature-settings:"palt";line-height:1.3;margin:0}
+h1{font-size:clamp(30px,4.6vw,46px);font-weight:800;line-height:1.12}
+h2{font-size:clamp(22px,2.8vw,28px);font-weight:800;margin-bottom:6px}
+h3{font-size:17px;font-weight:700;margin-bottom:6px}
+p{margin:0 0 10px}
+.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(4vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+.alt{background:var(--pan)}
+.lead{color:var(--sub);max-width:46em;margin-bottom:20px}
+.note{font-size:13px;color:var(--note)}
+.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:22px 32px;align-items:start}
+.g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.btn{min-height:44px;padding:8px 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);font-weight:700;font-size:15px}
+.btn:hover{border-color:var(--blue)}
+.btn.pri{background:var(--hd);border-color:var(--hd);color:#fff}
+input[type=number],input[type=text],input[type=date],textarea{font-size:16px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);min-height:44px}
+input[type=number]{width:100%;text-align:right;font-variant-numeric:tabular-nums}
+textarea{width:100%;min-height:90px;font-family:ui-monospace,monospace;font-size:13px}
+
+/* header */
+header{background:var(--hd);color:#fff;padding:clamp(28px,4vw,48px) max(4vw,16px) 24px}
+header .in{display:grid;gap:10px}
+.brand{font-size:13px;opacity:.85;font-weight:500}
+.find{font-size:clamp(17px,2vw,20px);font-weight:500;max-width:52em}
+.find b{font-weight:800}
+.asof{font-size:13px;opacity:.85}
+.pre{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.pre button{min-height:44px;padding:6px 14px;border-radius:999px;border:1.5px solid rgba(255,255,255,.45);background:transparent;color:#fff;font-weight:700;font-size:14px}
+.pre button[aria-pressed=true]{background:#fff;color:#011993;border-color:#fff}
+nav.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.top .in{display:flex;gap:4px;align-items:center;padding:6px max(4vw,16px);overflow-x:auto}
+nav.top a{flex:none;color:var(--sub);text-decoration:none;font-size:14px;font-weight:700;padding:10px 10px;border-radius:8px}
+nav.top a:hover{color:var(--navy);background:var(--pan)}
+nav.top .sp{flex:1 0 8px}
+nav.top button{flex:none;min-height:40px;padding:4px 12px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);font-size:14px;font-weight:700}
+nav.top button:disabled{opacity:.4;cursor:default}
+
+/* timeline */
+.tl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0;border-top:2px solid var(--navy);margin-top:6px}
+.tl div{padding:10px 12px 4px 0;position:relative;font-size:14px}
+.tl div::before{content:"";position:absolute;top:-7px;left:0;width:12px;height:12px;border-radius:50%;background:var(--navy)}
+.tl div.fut::before{background:var(--bg);border:2px solid var(--navy)}
+.tl b{display:block;font-size:13px;color:var(--navy)}
+
+/* indicators */
+.ind{padding:14px 0;border-bottom:1px solid var(--line)}
+.ind .top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.ind .nm{font-weight:700}
+.ind .ms{font-size:13px;color:var(--note)}
+.ind .v{font-size:24px;font-weight:700;color:var(--navy)}
+.ind .v small{font-size:13px;color:var(--note);font-weight:500;margin-left:2px}
+.ind .h{font-size:14px;color:var(--sub);margin:2px 0 0}
+.rng{position:relative}
+.rng .tick{position:absolute;top:30px;width:2px;height:16px;background:var(--ink);opacity:.55;pointer-events:none}
+.rng .tl2{display:flex;justify-content:space-between;font-size:13px;color:var(--note)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:transparent;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:10px;border-radius:5px;background:var(--trk,var(--line))}
+input[type=range]::-moz-range-track{height:10px;border-radius:5px;background:var(--trk,var(--line))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-7px;border-radius:50%;background:var(--navy);border:3px solid var(--bg);box-shadow:0 1px 4px rgba(0,0,0,.35)}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--navy);border:3px solid var(--bg)}
+.score{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;position:sticky;top:72px}
+.score .big{font-size:clamp(56px,8vw,80px);font-weight:800;line-height:1;color:var(--navy)}
+.score .lbl{font-size:20px;font-weight:800}
+.parts{margin-top:14px}
+.parts div{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3em;gap:8px;align-items:center;font-size:14px;padding:3px 0}
+.bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--navy)}
+
+/* triggers */
+.trgs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px}
+.trg{border:1.5px solid var(--line);border-radius:14px;background:var(--card);padding:14px 16px}
+.trg.on{border-color:var(--navy);box-shadow:inset 0 0 0 1px var(--navy)}
+.trg .tg{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;background:none;border:0;padding:0;min-height:44px}
+.trg .ck{flex:none;width:24px;height:24px;border-radius:7px;border:2px solid var(--line);display:grid;place-items:center;color:#fff;font-size:15px;margin-top:2px}
+.trg.on .ck{background:var(--navy);border-color:var(--navy)}
+.trg .tn{font-weight:800;font-size:16px;line-height:1.45}
+.trg .sh{display:block;font-size:13px;color:var(--loss);font-weight:700}
+.trg p{font-size:14px;color:var(--sub);margin:8px 0 4px}
+.trg .who{font-size:13px;color:var(--note)}
+.prob{display:grid;grid-template-columns:auto minmax(0,1fr) 3.2em;gap:10px;align-items:center;font-size:14px;margin-top:4px}
+.prob b{text-align:right}
+details.adj summary{cursor:pointer;font-size:14px;font-weight:700;color:var(--navy);min-height:36px;display:flex;align-items:center}
+.adjg{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px 10px;margin:8px 0}
+.adjg label{font-size:13px;color:var(--sub);display:grid;gap:2px}
+.adjg input{min-height:40px;padding:6px 8px}
+.cname{width:100%;margin:6px 0}
+
+/* results */
+.res{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+.kpi{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:flex-end;margin-bottom:12px}
+.kpi .k{font-size:14px;color:var(--sub);font-weight:700}
+.kpi .x{font-size:clamp(40px,6vw,60px);font-weight:800;line-height:1.05;color:var(--loss)}
+.kpi .y{font-size:15px;color:var(--sub)}
+.tag{display:inline-block;font-size:14px;font-weight:800;padding:3px 12px;border-radius:999px;background:var(--r1);color:var(--loss)}
+.wf div,.hist div,.div div{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 5.2em;gap:10px;align-items:center;font-size:14px;padding:4px 0}
+.track{position:relative;height:20px}
+.track i{position:absolute;top:0;height:100%;border-radius:4px;background:var(--r3)}
+.track i.tot{background:var(--loss)}
+.track i.amp{background:repeating-linear-gradient(45deg,var(--loss) 0 5px,var(--r2) 5px 10px)}
+.track i.g{background:var(--note);opacity:.55}
+.track i.me{background:var(--loss)}
+.track i.pos{background:var(--navy)}
+.wf .val,.hist .val,.div .val{text-align:right;font-weight:700}
+.hist .me{font-weight:800;color:var(--loss)}
+.hist small{display:block;font-size:13px;color:var(--note);font-weight:400}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle}
+th:first-child,td:first-child{text-align:left}
+thead th{font-size:13px;color:var(--note);font-weight:700;background:var(--pan)}
+.scroll{overflow-x:auto}
+.up{color:var(--navy);font-weight:700}.dn{color:var(--loss);font-weight:700}
+
+/* portfolio */
+.pfl{display:grid;grid-template-columns:minmax(0,1fr) 7.5em 7.5em;gap:6px 10px;align-items:center;font-size:15px}
+.pfl .hd{font-size:13px;color:var(--note);font-weight:700}
+.pfl .sum{font-weight:800;border-top:1px solid var(--line);padding-top:6px}
+.div .track{background:linear-gradient(90deg,transparent calc(var(--z) - 1px),var(--line) calc(var(--z) - 1px) calc(var(--z) + 1px),transparent calc(var(--z) + 1px))}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:12px}
+.cmp div{background:var(--pan);border-radius:12px;padding:12px 14px}
+.cmp b{display:block;font-size:24px;font-weight:800}
+.cmp span{font-size:13px;color:var(--sub)}
+
+/* histogram */
+.hg{display:flex;align-items:flex-end;gap:3px;height:180px;border-bottom:1.5px solid var(--ink);padding-top:10px}
+.hg i{flex:1;background:var(--r3);border-radius:3px 3px 0 0;position:relative;min-height:1px}
+.hg i.pos{background:var(--navy)}
+.hg i.z{background:var(--note)}
+.hgx{display:flex;justify-content:space-between;font-size:13px;color:var(--note);margin-top:4px}
+
+/* heatmap */
+.hm td{font-variant-numeric:tabular-nums;white-space:nowrap}
+.hm td:first-child,.hm th:first-child{white-space:normal;min-width:10em;position:sticky;left:0;background:var(--card);z-index:1}
+.hm thead th:first-child{background:var(--pan)}
+.hm td.c{color:var(--ink)}
+.hm tr{cursor:pointer}
+.hm tr:hover td:first-child{color:var(--navy);text-decoration:underline}
+.hm td.str{color:#fff}
+
+/* fiscal */
+.fis-out{background:var(--hd);color:#fff;border-radius:16px;padding:20px}
+.fis-out .big{font-size:clamp(44px,6vw,60px);font-weight:800;line-height:1.05}
+.fis-out .note{color:#d8defa}
+.seg{display:inline-flex;background:var(--line);border-radius:999px;padding:3px;gap:2px;flex-wrap:wrap}
+.seg button{border:0;background:transparent;border-radius:999px;padding:6px 14px;min-height:40px;font-weight:700;font-size:14px;color:var(--sub)}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--navy);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.fg{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+.fg label{font-size:13px;color:var(--sub);display:grid;gap:2px}
+svg text{font-family:var(--f)}
+
+/* so what */
+.sw{background:var(--hd);color:#fff}
+.sw .lead{color:#e4e8ff}
+.sw h3{color:#fff}
+.swg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:22px 32px;margin-top:10px}
+.swg p{color:#e9ecfb;font-size:15px}
+.sw ul{margin:8px 0 0;padding-left:1.2em;color:#e9ecfb}
+.sw li{margin-bottom:6px}
+.ok{font-weight:700}.ng{font-weight:800;color:var(--loss)}
+.copied{font-size:14px;color:var(--navy);font-weight:700;margin-left:8px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+footer{font-size:14px;color:var(--sub)}
+footer ul{padding-left:1.2em}
+footer li{margin-bottom:4px}
+.basef{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}
+.basef label{font-size:13px;color:var(--sub);display:grid;gap:2px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--note)}.stack td:empty{display:none}
+.wf div,.hist div,.div div{grid-template-columns:minmax(0,1fr) 5em;gap:2px 10px}.wf div>span:first-child,.hist div>span:first-child,.div div>span:first-child{grid-column:1/-1}.score{position:static}}
+@media(prefers-reduced-motion:no-preference){.bar i,.track i,.hg i{transition:width .3s,left .3s,height .3s}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header>
+  <div class="in">
+    <div class="brand">Quest Vision 作成 ｜ 学習用の試算ツール</div>
+    <h1>金融危機シナリオ・シミュレーター</h1>
+    <p class="find" id="find">計算中…</p>
+    <div class="asof" id="asof">初期値：2026年12月16日時点で確認できた市場データ</div>
+    <div class="pre" id="pre" role="group" aria-label="シナリオの見本"></div>
+  </div>
+</header>
+
+<nav class="top" aria-label="ページ内の移動">
+  <div class="in">
+    <a href="#frag">もろさ</a><a href="#trig">引き金</a><a href="#asset">資産と事業</a><a href="#prob">1年の確率</a><a href="#stress">一覧表</a><a href="#japan">日本の財政</a><a href="#saved">保存と比較</a><a href="#now">2026年後半</a><a href="#watch">監視リスト</a>
+    <span class="sp"></span>
+    <button id="undo" type="button" disabled>元に戻す</button>
+    <button id="reset" type="button">最初の状態</button>
+  </div>
+</nav>
+
+
+<section class="band alt" id="frag">
+  <div class="in">
+    <h2>いまの市場は「どれくらい壊れやすいか」</h2>
+    <p class="lead">6つのつまみは事故の「起きやすさ」です。まだ暴落そのものではありません。点数が高いほど、同じ衝撃でも被害が大きくなります（下の引き金の衝撃に、この点数に応じた倍率がかかります）。縦の線は 2026年12月の値です。</p>
+    <div class="g2">
+      <div id="inds"></div>
+      <div class="score" aria-live="polite">
+        <div class="k note">脆弱性スコア（100点満点）</div>
+        <div style="display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap"><span class="big n" id="sc">0</span><span class="lbl" id="scl">—</span></div>
+        <p style="margin-top:8px">衝撃の増幅倍率 <b class="n" id="mul">×1.00</b></p>
+        <div class="parts" id="parts"></div>
+        <p class="note" id="scc" style="margin-top:10px"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="trig">
+  <div class="in">
+    <h2>「もし◯◯が起きたら」を組み合わせる</h2>
+    <p class="lead">引き金を選ぶと（いくつでも可）、それぞれの初期ショックを重ね、上のもろさで増幅して結果を出します。各カードの「起きる確率」は1年間の確率の仮置きで、下の「1年の確率」で使います。「衝撃の大きさを調整」で数字を自分の見立てに変えられます。最後のカードは自分で作る引き金です。</p>
+    <div class="trgs" id="trgs"></div>
+
+    <div class="g2" style="margin-top:28px">
+      <div class="res">
+        <div class="kpi">
+          <div><div class="k">米国株（S&P500）の下落</div><div class="x n" id="ddx">0%</div></div>
+          <div><span class="tag" id="ddt">—</span><div class="y" id="ddy"></div></div>
+        </div>
+        <h3>下落がどう積み上がるか</h3>
+        <div class="wf" id="wf"></div>
+        <p class="note">いちばん大きい引き金を全部、2つ目以降は「重なり」の割合だけ効かせて掛け算で重ねます（同じ売りが重なるため）。斜線部分がもろさによる上乗せ。株は最大 −89%（1929年）で頭打ち。</p>
+        <div class="fg" style="max-width:360px"><label>重なり：2つ目以降の引き金を効かせる割合（%）<input type="number" id="ov" step="10" min="0" max="100"></label></div>
+      </div>
+      <div class="res">
+        <h3>シナリオ後の世界</h3>
+        <div class="scroll"><table class="stack" id="after"><thead><tr><th>指標</th><th>いま</th><th>シナリオ後</th><th>変化</th></tr></thead><tbody></tbody></table></div>
+        <p class="note" style="margin-top:8px">ドル円の＋は円安、−は円高。金・暗号資産はドル建て。</p>
+      </div>
+    </div>
+
+    <div class="res" style="margin-top:22px">
+      <h3>過去の暴落と並べると</h3>
+      <div class="hist" id="hist"></div>
+      <p class="note">高値からの下落率。回復は高値を取り戻すまでのおよその年数。</p>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="asset">
+  <div class="in">
+    <h2>あなたの資産と事業にどう効くか</h2>
+    <p class="lead">金額を入れると、選んだシナリオでの増減を資産ごとに出します。外国の資産は<b>円に直した値</b>で計算します。危機で円高になると、外国株は「株安」と「円高」の二重で減ります。右の列に別の配分を入れると比べられます（初期値は比較用の例）。</p>
+    <div class="g2">
+      <div class="res">
+        <div class="pfl" id="pfl"></div>
+        <p class="note" style="margin-top:8px">初期の金額は見本です。入力は、このブラウザに保存されます。</p>
+      </div>
+      <div class="res">
+        <div class="kpi">
+          <div><div class="k">いまの配分</div><div class="x n" id="pfx">0</div></div>
+          <div class="y" id="pfy"></div>
+        </div>
+        <h3>資産ごとの増減（万円）</h3>
+        <div class="div" id="pfd"></div>
+        <div class="cmp" id="pfc"></div>
+      </div>
+    </div>
+
+    <div class="res" style="margin-top:22px">
+      <h3>事業への影響（輸出・輸入）</h3>
+      <p class="note">外貨で売り、外貨で仕入れる事業の年間の円換算の増減。為替は上のシナリオの値を使い、海外の需要の変化は自分で入れます。</p>
+      <div class="fg" id="bizf">
+        <label>外貨建ての売上（年・万円）<input type="number" id="biz.sales" step="100" min="0"></label>
+        <label>外貨建ての仕入・経費（年・万円）<input type="number" id="biz.buy" step="100" min="0"></label>
+        <label>海外の需要の変化（%）<input type="number" id="biz.dem" step="1" min="-100" max="100"></label>
+      </div>
+      <p id="bizo" style="margin-top:10px"></p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="prob">
+  <div class="in">
+    <h2>1年のうちに、どのくらいの確率で、どのくらい減るか</h2>
+    <p class="lead">各引き金の「起きる確率」をもとに、起きる・起きないのすべての組み合わせ（引き金12個なら4,096通り）を計算します。上で選んだ引き金とは関係なく、確率を入れたものすべてが対象です。引き金どうしは独立に起きるとみなす簡易計算です。</p>
+    <div class="g2">
+      <div class="res">
+        <h3>仮置きの確率による試算</h3>
+        <div class="cmp" id="pbk" style="margin-top:0"></div>
+        <p class="note" id="pbn" style="margin-top:10px"></p>
+        <div class="fg" style="max-width:360px"><label>何も起きない年の株のリターン（年%）<input type="number" id="drift" step="1" min="-30" max="30"></label></div>
+        <p class="note">どの組み合わせにも、平常の1年の値動き（株・不動産・暗号資産はこの値、金と債券は＋2%）を掛け合わせます。</p>
+      </div>
+      <div class="res">
+        <h3 id="hgt">いまの配分の1年後の増減の分布</h3>
+        <div class="hg" id="hg" aria-label="損益の分布"></div>
+        <div class="hgx"><span>−60%以下</span><span>−30%</span><span>0%</span><span>＋20%以上</span></div>
+        <p class="note" style="margin-top:6px">棒の高さは確率。赤は減る（0%未満）、紺は0%以上。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="stress">
+  <div class="in">
+    <h2>引き金ごとのストレステスト一覧</h2>
+    <p class="lead">いまのもろさのまま、引き金を1つずつ単独で引いた場合の一覧です。色が濃いほど影響が大きい。行を押すと、その引き金だけを選んだ状態になります。</p>
+    <div class="res scroll"><table class="hm" id="hm"><thead><tr><th>引き金</th><th>米国株</th><th>日本株</th><th>ドル円</th><th>金（円建て）</th><th>暗号資産</th><th>あなたの資産</th><th>金額</th><th>確率</th></tr></thead><tbody></tbody></table></div>
+  </div>
+</section>
+
+<section class="band" id="japan">
+  <div class="in">
+    <h2>日本の利払いは、税収のどこまでを食うか</h2>
+    <p class="lead">国債は満期ごとに少しずつ新しい金利に置き換わります（平均残存期間 約9.4年）。金利を上げると、利払いが税収に占める割合が10年かけてどう増えるかを見ます。初期値は財務省の 2026年度予算と債務管理リポート2026。</p>
+    <div class="g2">
+      <div>
+        <div class="seg" id="fmode" role="group" aria-label="金利の決め方">
+          <button type="button" data-m="link">シナリオ後の10年金利を使う</button>
+          <button type="button" data-m="man">自分で決める</button>
+        </div>
+        <div class="ind" style="border:0">
+          <div class="top"><span class="nm">借り換えの金利</span><span class="v n" id="fr-v">0<small>%</small></span></div>
+          <div class="rng"><input type="range" id="fis.r" min="0" max="8" step="0.05" aria-label="借り換えの金利"><div class="tl2"><span>0%</span><span>4%</span><span>8%</span></div></div>
+        </div>
+        <div class="fg">
+          <label>普通国債の残高（兆円）<input type="number" id="fis.debt" step="5"></label>
+          <label>税収（兆円）<input type="number" id="fis.tax" step="0.5"></label>
+          <label>いまの平均金利（%）<input type="number" id="fis.eff" step="0.05"></label>
+          <label>平均残存期間（年）<input type="number" id="fis.mat" step="0.1" min="1"></label>
+          <label>税収の伸び（年%）<input type="number" id="fis.g" step="0.5"></label>
+          <label>残高の伸び（年%）<input type="number" id="fis.dg" step="0.5"></label>
+        </div>
+      </div>
+      <div class="fis-out">
+        <div class="note">10年後（2036年度）の利払い ÷ 税収</div>
+        <div class="big n" id="f10">0%</div>
+        <p id="fsub"></p>
+        <p class="note" id="fnote"></p>
+      </div>
+    </div>
+    <div class="res" style="margin-top:22px">
+      <h3>利払い ÷ 税収 の推移（試算）</h3>
+      <svg id="fchart" width="100%" height="300" role="img" aria-label="利払いが税収に占める割合の推移"></svg>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="saved">
+  <div class="in">
+    <h2>シナリオを保存して比べる</h2>
+    <p class="lead">名前を付けて保存すると、もろさ・引き金・資産の設定をまとめて残せます（このブラウザ内）。別の端末や人に渡すときは「設定をコピー」で文字にして、相手が「貼り付けて読み込む」に入れます。</p>
+    <div class="row">
+      <input type="text" id="svn" placeholder="例：AI崩壊＋利上げ" style="flex:1 1 240px" aria-label="シナリオの名前">
+      <button class="btn pri" type="button" id="svb">いまの設定を保存</button>
+      <button class="btn" type="button" id="cpsum">結果の要約をコピー</button>
+      <button class="btn" type="button" id="cpset">設定をコピー</button>
+      <span class="copied" id="cpm" aria-live="polite"></span>
+    </div>
+    <div class="res scroll" style="margin-top:16px"><table class="stack" id="svt"><thead><tr><th>名前</th><th>脆弱性</th><th>引き金</th><th>米国株</th><th>ドル円</th><th>あなたの資産</th><th>1年の期待値（仮置き）</th><th></th></tr></thead><tbody></tbody></table><p class="note" id="sve" style="margin:10px 0 0">まだ保存はありません。上の見本ボタンで設定を変え、名前を付けて保存すると、ここに並びます。</p></div>
+    <details style="margin-top:16px"><summary class="btn" style="display:inline-flex;align-items:center">貼り付けて読み込む</summary>
+      <textarea id="imp" aria-label="設定の文字" style="margin-top:10px"></textarea>
+      <button class="btn" type="button" id="impb" style="margin-top:8px">読み込む</button> <span class="note" id="impm"></span>
+    </details>
+  </div>
+</section>
+
+<section class="band alt" id="now">
+  <div class="in">
+    <h2>2026年後半、警告された引き金のいくつかは実際に引かれ始めた</h2>
+    <p class="lead">2026年7月時点の論者の想定と比べた大きな違いは3つです。FRBは利下げではなく<b>利上げ</b>に転じ、S&P500 は10月の最高値から<b>約12%</b>下げて調整局面に入り、金とビットコインは「安全資産」として働かず大きく下げました。</p>
+    <div class="tl" id="tl"></div>
+    <p class="note" style="margin-top:10px">出来事は報道ベース。白抜きは予定。出典は末尾。</p>
+  </div>
+</section>
+
+<section class="band sw" id="watch">
+  <div class="in">
+    <h2>だから何に気をつけるか</h2>
+    <p class="lead" id="swl"></p>
+    <div class="swg">
+      <div><h3>市場のもろさ</h3><p id="sw1"></p></div>
+      <div><h3>引き金が引かれたら</h3><p id="sw2"></p></div>
+      <div><h3>あなたの資産</h3><p id="sw3"></p></div>
+      <div><h3>日本の財政</h3><p id="sw4"></p></div>
+    </div>
+    <h3 style="margin-top:26px">監視リスト：このツールが点数を付ける目安</h3>
+    <p class="note">線は点数の付け方の目安で、売買の合図ではありません。</p>
+    <div class="res scroll" style="background:var(--card);color:var(--ink)"><table class="stack" id="wl"><thead><tr><th>指標</th><th>最新の値（11〜12月）</th><th>いまの設定</th><th>警戒の線</th><th>危険の線</th><th>状態</th></tr></thead><tbody></tbody></table></div>
+    <h3 style="margin-top:26px">これから3か月の予定</h3>
+    <ul id="cal"></ul>
+    <h3 style="margin-top:22px">元の資料の論者の見解と、2026年後半に分かったこと</h3>
+    <ul>
+      <li>論者に共通する見方：金と現金を危機への備えとして一定量持つ。<b>2026年後半</b>：金は1月下旬の最高値（約5,590ドル）から12月中旬で約34%下げており、危機のたびに上がるとは限らない。</li>
+      <li>論者に共通する見方：AI 関連の割高な銘柄への集中が、ショック時にいちばん打撃を受ける。<b>2026年11〜12月</b>：大型テック7社で S&P500 の約33〜34%。</li>
+      <li>シフ氏：ドルや円といった通貨の価値下落に備え、実物資産や海外に分散する。<b>このツールの一覧表から</b>：危機の種類によって円高にも円安にも振れる（「ドル円」の列）。</li>
+      <li>ダリオ氏：2026年の中間選挙の後から2028年の大統領選までを、最も脆い期間とした。11月の中間選挙を過ぎ、暦の上ではその期間に入った。</li>
+    </ul>
+  </div>
+</section>
+
+<footer class="band">
+  <div class="in">
+    <details>
+      <summary class="btn" style="display:inline-flex;align-items:center">初期値（いまの値）を更新する</summary>
+      <p style="margin-top:12px">新しい数字を入れて「この値で更新」を押すと、縦の線・「いまの値」・見本の「いま」がこの値になります（このブラウザ内）。</p>
+      <div class="basef" id="basef"></div>
+      <div class="row"><button class="btn pri" type="button" id="bsave">この値で更新</button><button class="btn" type="button" id="breset">2026年12月16日の値に戻す</button><span class="note" id="bmsg"></span></div>
+    </details>
+
+    <h3 style="margin-top:26px">計算のしかた</h3>
+    <p>脆弱性スコアは6指標を、安全な値で0点・危険な値で満点（配点は割高度20、集中15、油断15、米金利15、日本金利15、円安20）として直線で足します。増幅倍率は 0.8＋1.4×スコア÷100（0.8〜2.2倍）。引き金の初期ショックは、米国株への影響が大きい順に、1つ目は全部、2つ目以降は「重なり」の割合（初期 50%）だけ効かせて資産ごとに掛け算で重ね、下げの場合だけ株・不動産・暗号資産に増幅倍率をかけます（上限は株 −89%、不動産 −85%、暗号資産 −95%）。金・債券・為替・金利には増幅をかけません。外国の資産は（1＋現地の値動き）×（1＋ドル円の変化）−1 で円に直します。1年の確率は、各引き金が独立に起きるとみなした全組み合わせの計算です。1年の確率では、どの組み合わせにも平常の1年の値動き（初期は株など＋7%、金と債券は＋2%）を掛け合わせます。日本の財政は、毎年「残高÷平均残存期間」の分と新たに増えた分が新しい金利で借りられ、残りは前の年の平均金利のままとした簡易な試算で、短期の国債や日銀の保有の影響は入れていません。</p>
+    <p>このツールが示すのは「予測」ではなく「もしこうなったら」という下振れのシナリオです。元の資料（ダイモン、ダリオ、シフ、ロゴフ、ソーキン各氏ほか）の慎重・弱気側の見解を参考に、作成者が数字を置いたもので、市場の一致した予想でも投資助言でもありません。投資の判断はご自身の責任で、必要なら専門家にご相談ください。</p>
+
+    <h3 style="margin-top:22px">2026年12月の初期値の出典</h3>
+    <ul>
+      <li>以下、2026年12月17日に元の資料を開いて照合済み（確かめきれなかったものはその旨を書いています）。</li>
+      <li>S&P500 6,893（12/15）、ドル円 161.3（12/11）、米10年 4.86%・ハイイールド債スプレッド 385bp（12/14）、日経平均 58,033（12/16）、ビットコイン 44,471ドル（12/15）：FRED（米セントルイス連銀）</li>
+      <li>S&P500 の最高値 7,818.93（10/6）：FRED。シラーPER 38.4（11月）：Snowball Analytics（Shiller データ）。大型テック7社の比率 33.7%（11月。12月は 32.6%）：Motley Fool（元データ Stock Analysis）</li>
+      <li>日本10年国債 2.62%（12/15）・2026年の最高 3.111%（10/7）：財務省「国債金利情報」（年限ごとの理論値）。日銀の政策金利 1.25%（9/18 決定）：日本銀行。12/17〜18 の会合で 1.5% への利上げ予想：時事通信（12/10）</li>
+      <li>金 3,666ドル（12/14）・1月下旬の最高値 5,589ドル：Kitco ほか。北海ブレント 84.8ドル（12/14 清算値）：Newsquawk の配信。FRB は 12/9 に 4.00〜4.25% へ利上げ：FRB の発表</li>
+      <li>普通国債残高 1,145.4兆円（2026年度末見込み、当初予算ベース）・平均残存期間 9年5か月・利率加重平均 0.98%（2025年度末）：財務省「債務管理リポート2026」。画面の「いまの平均金利」1.14% は、利払費 13.0兆円 ÷ 残高 1,145兆円で逆算した値。税収 83.7兆円・利払費 13.0兆円（2026年度当初予算）・金利1%上昇の影響：財務省「後年度影響試算」（2026年2月）。2025年度の税収 84.2兆円：財務省「令和7年度税収決算額」（2026年7月。「6年連続の過去最高」は報道の表現）。2027年度概算要求の国債費 36.6兆円・利子及割引料 16.6兆円：財務省（8/28）、想定金利 3.8%：NHK（8/21）報道。日本の米国債保有 1.094兆ドル（10月）：米財務省 TIC「Table 5」</li>
+      <li>プライベートクレジットの債務不履行率 6.3%（2026年7〜9月、過去最高）：Fitch。TSMC の受託生産シェア 74%（同）：TrendForce。オフィス向け CMBS の延滞率 9.33%（10月）：Fitch（業界紙の報道で確認、Fitch の原文は未確認）。ブレントの2026年の最高 138.21ドル（4/7）と9月中旬の130ドル台：FRED。イランの 2027年1月1日からの通航制限：Al Jazeera（12/11）。レアアース規制の開始を 2027年1月10日に延期：The National（11/9）</li>
+      <li>IMF 国際金融安定性報告（10/13）、日銀 金融システムレポート（10/23）、FSB 議長書簡（8/31、割高な資産評価とプライベートクレジットの弱点を指摘）、ゴールドマン・サックスの米景気後退確率 20%（15%から引き上げ、12/15 Yahoo Finance の報道）</li>
+      <li>オラクルのフリーキャッシュフロー −244億ドル（9〜11月期）・受注残 6,380億ドル：オラクル決算発表（12/14）。受注残の約半分が OpenAI 関連：Bloomberg の推計（Axios 12/15 も報道）。英 Nscale の上場の2027年への延期：Bloomberg（12/3）、米ウェストバージニア州のデータセンター建設の中断：TechCrunch ほか（12/10）。大手プライベートクレジット・ファンド（Cliffwater）の解約を5%に制限：Bloomberg（12/3、転載記事で確認）。FRB の9月・12月の利上げと2027年末の予想 4.6%：FRB の発表（9/16・12/9）と経済見通し（12/9）。議長がウォーシュ氏であることは FRB の理事一覧。ビットコインの 12/4 の安値 約4.17万ドル（日中、終値は約4.30万ドル）：Bitstamp の値の報道。ステーブルコイン残高の30日で約120億ドルの減少：Bloomberg Tax（11/16、Kaiko 調べ）</li>
+      <li>ロゴフ氏の「米国株が30%下落する確率は少なくとも3分の1」「景気後退の確率は30〜40%」、ダリオ氏の「年7兆ドルの支出に対し収入は5兆ドル」、ダイモン氏の「ゴキブリを1匹見たら、恐らく他にもいる」：下の「元にした資料」（2026年7月の報道・インタビュー）より</li>
+      <li>過去の暴落：1929年ダウ −89%、2000年 NASDAQ −78%、2008年 S&P500 −57%、1990年 日経平均 −82%（2009年まで）、2020年 −34%、2022年 −25%、2024年8月 日経平均 −26%。いずれも高値から安値までのおよその値</li>
+    </ul>
+    <p class="note">報道ベースの数字は、公式の資料と違う場合があります。数字は自分で更新できます（上の「初期値を更新する」）。</p>
+    <h3 style="margin-top:22px">元にした資料（2026年7月）</h3>
+    <ul>
+      <li>ピーター・シフ氏：世界経済の「不可避な破綻」と日本の崩壊の予兆／市場の過大評価と「メルトダウン」</li>
+      <li>ジェイミー・ダイモン氏（JPモルガン）：金融危機前との類似、「愚かな」融資／次の信用収縮は深刻（ブルームバーグ）</li>
+      <li>レイ・ダリオ氏：バブル指標と台湾チップ封鎖のリスク／AIバブル・債務危機・地政学</li>
+      <li>アンドリュー・ロス・ソーキン氏：1929年と現代の類似、AIバブルの懸念</li>
+      <li>ケネス・ロゴフ氏（ハーバード大）：株価急落で金融不安も</li>
+    </ul>
+    <p class="note" style="margin-top:16px">© Quest Vision ｜ 学習用の試算ツール（2026年12月版）。確率と衝撃の数字は作成者の仮置きです。情報提供のみを目的とし、投資助言ではありません。</p>
+  </div>
+</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sg=x=>x>0.00049?'+':x<-0.00049?'−':'±';
+const pc=(x,d=0)=>{const t=Math.abs(x*100).toFixed(d);return (+t===0?'±':x>0?'+':'−')+t+'%'};
+const fmt=(x,d=0)=>Number(x).toLocaleString('ja-JP',{minimumFractionDigits:d,maximumFractionDigits:d});
+const man=x=>{const r=Math.round(x);return (r>0?'+':r<0?'−':'±')+fmt(Math.abs(r))+'万円'};
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+/* ---------- 2026-12-16 の初期値 ---------- */
+const BASE0={asof:'2026-12-16',
+  ind:{cape:38.4,mag:33.7,hy:385,ust:4.86,jgb:2.62,jpy:161.3},
+  mkt:{spx:6893,spxHi:7819,nk:58033,gold:3666,btc:44471,brent:84.8},
+  fis:{debt:1145,tax:83.7,eff:1.14,mat:9.4,g:2,dg:3}};
+/* 基準データを直したら DATA_V を変える：前の版で残った作業中の状態と基準値の上書きを捨てる（保存したシナリオは残す） */
+const DATA_V='2026-12-18';
+if(LS.get('qvcs2.datav',null)!==DATA_V){try{localStorage.removeItem('qvcs2.state');localStorage.removeItem('qvcs2.base')}catch(e){}LS.set('qvcs2.datav',DATA_V)}
+let BASE=(()=>{const b=LS.get('qvcs2.base',null);if(!b)return clone(BASE0);const o=clone(BASE0);for(const k of ['ind','mkt','fis'])Object.assign(o[k],b[k]||{});o.asof=b.asof||o.asof;return o})();
+
+const IND=[
+ {k:'cape',n:'米国株の割高度',m:'S&P500 のシラーPER',u:'倍',min:10,max:50,st:0.5,d:1,safe:17,warn:30,danger:44,w:20,
+  h:'株価が過去10年の平均利益の何年分か。長期の中央値は約16倍、1929年は約33倍、2000年の頂点は約44倍。'},
+ {k:'mag',n:'一部の銘柄への集中',m:'大型テック7社が S&P500 に占める割合',u:'%',min:10,max:45,st:0.5,d:1,safe:20,warn:28,danger:40,w:15,
+  h:'AI 関連の数社が崩れると、指数全体が崩れる度合い。'},
+ {k:'hy',n:'市場の油断',m:'米ハイイールド債のスプレッド',u:'bp',min:200,max:1000,st:5,d:0,safe:600,warn:450,danger:260,w:15,
+  h:'低格付けの社債と国債の金利差。狭いほどリスクを軽く見ている＝衝撃に弱い。2007年の最も狭い時は約240bp。'},
+ {k:'ust',n:'米国の金利負担',m:'米国10年国債の利回り',u:'%',min:2,max:7,st:0.05,d:2,safe:3,warn:4.5,danger:5.5,w:15,
+  h:'高いほど株の割高さが重荷になり、借金の多い企業や政府を圧迫する。12/4〜12/8 は終値で 5.01%。'},
+ {k:'jgb',n:'日本の借金コスト',m:'日本10年国債の利回り',u:'%',min:0,max:6,st:0.05,d:2,safe:0.5,warn:2.5,danger:4.5,w:15,
+  h:'2026年の最高は 3.111%（10/7、財務省）。日銀は 12/17〜18 の会合で 1.5% への利上げが見込まれる。'},
+ {k:'jpy',n:'円安の進行',m:'ドル円（1ドル＝）',u:'円',min:100,max:200,st:0.5,d:1,safe:130,warn:150,danger:175,w:20,
+  h:'7/29 に約164円（約40年ぶりの円安）。7/30 に日本が介入し、7/31 には日米で協調介入。円安は輸入物価を押し上げる。'}
+];
+
+/* 衝撃：us 米国株 jp 日本株 fx ドル円(＋円安) gold 金(ドル) fb 外国債券 jb 日本の債券 reit 不動産 cr 暗号資産 oil 原油（%）、dU 米10年 dJ 日10年（bp） */
+const TRG=[
+ {id:'aichain',n:'AI投資の資金繰りが行き詰まる（AIバブル崩壊）',p:10,who:'ダリオ・ソーキン・ロゴフ各氏の論点／IMF（10月）',
+  d:'オラクルのフリーキャッシュフローは 9〜11月の1四半期で −244億ドル。受注残 6,380億ドルの約半分が OpenAI 関連との推計（Bloomberg）。データセンターの建設中断（Nscale、12月）や上場延期も出始めた。大手が投資を止めた瞬間に連鎖する。',
+  s:{us:-20,jp:-15,fx:-5,gold:5,fb:4,jb:0.5,reit:-8,cr:-30,oil:-10,dU:-40,dJ:-10}},
+ {id:'fedhike',n:'FRBの利上げが続く（インフレ再燃）',p:10,who:'FRB の12月の経済見通し',
+  d:'FRBは9月と12月に利上げし 4.00〜4.25%。2027年末の予想は 4.6%。株安の中での引き締めは 2022年（S&P −25%）に近い。',
+  s:{us:-15,jp:-10,fx:4,gold:-5,fb:-6,jb:-2,reit:-15,cr:-25,oil:0,dU:60,dJ:20}},
+ {id:'pcredit',n:'プライベートクレジットの解約・破綻の連鎖',p:6,who:'ダイモン・ロゴフ両氏の論点／FSB',
+  d:'債務不履行率は 6.3% と過去最高（Fitch、7〜9月）。大手ファンドの解約制限が続く。ダイモン氏は信用の悪化について「ゴキブリを1匹見たら、恐らく他にもいる」と警告している。',
+  s:{us:-12,jp:-10,fx:-4,gold:4,fb:2,jb:0.5,reit:-12,cr:-20,oil:-5,dU:-30,dJ:-5}},
+ {id:'carry',n:'円キャリー取引の巻き戻し（日銀の利上げ）',p:12,who:'2024年8月の再来',
+  d:'12/18 に日銀が 1.5% へ利上げの見込み。円で借りて外貨で運ぶ取引が一斉に逆回転すると円高と日本株安。2024年8月5日は日経平均が1日で −12.4%。',
+  s:{us:-6,jp:-18,fx:-10,gold:2,fb:1,jb:-1,reit:-8,cr:-15,oil:-3,dU:-20,dJ:25}},
+ {id:'yen',n:'円の信認低下・日本国債の売り（円安と金利高）',p:2,who:'シフ氏の論点（日本の債務）',
+  d:'介入しても円は161円前後。日本国債が売られ金利が急騰し、資金繰りのために米国債（1.09兆ドル保有）を売れば、日米の金利が同時に上がる。',
+  s:{us:-10,jp:-15,fx:10,gold:10,fb:-5,jb:-12,reit:-15,cr:-10,oil:0,dU:60,dJ:150}},
+ {id:'ust',n:'米国債の入札不調・財政不安（長期金利5.5%超）',p:5,who:'ダリオ氏の論点（米国の債務）',
+  d:'米10年金利は 12/4〜12/8 に終値で 5.01%。ダリオ氏は「年7兆ドルの支出に対し収入は5兆ドル」とした。買い手が足りず長期金利が跳ねると、株と債券が同時に下がる。',
+  s:{us:-12,jp:-8,fx:2,gold:8,fb:-10,jb:-3,reit:-12,cr:-10,oil:0,dU:80,dJ:30}},
+ {id:'hormuz',n:'ホルムズ海峡の封鎖・原油110ドル超',p:6,who:'シフ氏の論点（イラン情勢）',
+  d:'停戦は7月上旬に崩れ、イランは 2027年1月1日以降にイスラエルの港へ寄った船を最長24か月ホルムズ海峡に通さないと表明。ブレントは4月に約138ドル、9月中旬にも130ドル台をつけた。日本は原油高で円安・物価高になりやすい。',
+  s:{us:-10,jp:-12,fx:3,gold:6,fb:-2,jb:-1,reit:-8,cr:-10,oil:40,dU:20,dJ:10}},
+ {id:'taiwan',n:'台湾チップの輸出停止（封鎖の発表だけでも）',p:1,who:'ダリオ氏の論点',
+  d:'TSMC の受託生産シェアは 74%（7〜9月、過去最高）。中国が封鎖を「発表」するだけで AI 関連を中心に世界の株が急落する。確率は低く、影響は最大。',
+  s:{us:-25,jp:-22,fx:-6,gold:12,fb:4,jb:1,reit:-15,cr:-35,oil:10,dU:-40,dJ:-10}},
+ {id:'rare',n:'中国のレアアース輸出規制（2027年1月10日から）',p:20,who:'2026年11月の報道',
+  d:'延期されていた規制が始まると、車・電機・防衛の部品が滞る。単独では小さいが、ほかの引き金と重なると効く。',
+  s:{us:-5,jp:-6,fx:-1,gold:2,fb:1,jb:0,reit:-2,cr:-5,oil:0,dU:-5,dJ:0}},
+ {id:'cre',n:'オフィス不動産・地方銀行の不良債権',p:5,who:'2023年3月の再来',
+  d:'オフィス向け CMBS の延滞率は 9.33%（10月、過去最高）。金利5%近くでの借り換えの山が、地方銀行の損失になる。2023年3月は地銀株が約 −30%。',
+  s:{us:-8,jp:-5,fx:-3,gold:5,fb:3,jb:0.5,reit:-20,cr:-10,oil:-5,dU:-40,dJ:-5}},
+ {id:'crypto',n:'暗号資産・ステーブルコインの崩壊の連鎖',p:10,who:'2026年11〜12月の報道',
+  d:'ビットコインは 12/4 に一時 約4.17万ドルまで下落。ステーブルコインの残高は30日で約120億ドル減り、2022年の Terra 崩壊以来の速さ（11月）。保有企業の投げ売りが連鎖する。',
+  s:{us:-4,jp:-3,fx:-1,gold:3,fb:1,jb:0,reit:-2,cr:-50,oil:0,dU:-10,dJ:0}},
+ {id:'rec',n:'米国の景気後退（雇用の悪化・消費の減速）',p:15,who:'ロゴフ氏の論点／ゴールドマン・サックス',
+  d:'ゴールドマンは12か月以内の景気後退確率を 20% に引き上げ（12/15 報道）。ロゴフ氏は7月に 30〜40% とした。金利は下がり、円高になりやすい。',
+  s:{us:-20,jp:-18,fx:-8,gold:5,fb:6,jb:1,reit:-15,cr:-30,oil:-25,dU:-100,dJ:-15}},
+ {id:'custom',n:'自分で作る引き金',p:0,who:'名前と数字を自分で入れる',custom:true,
+  d:'「衝撃の大きさを調整」を開き、名前と各資産の動きを入れると、ほかの引き金と同じように計算に入ります。',
+  s:{us:0,jp:0,fx:0,gold:0,fb:0,jb:0,reit:0,cr:0,oil:0,dU:0,dJ:0}}
+];
+const SK=[['us','米国株'],['jp','日本株'],['fx','ドル円'],['gold','金'],['fb','外国債券'],['jb','日本の債券'],['reit','不動産'],['cr','暗号資産'],['oil','原油'],['dU','米10年(bp)'],['dJ','日10年(bp)']];
+const RISKY={us:.89,jp:.89,reit:.85,cr:.95};
+
+const PF=[
+ {k:'jp',n:'日本株',r:o=>o.jp},
+ {k:'fs',n:'外国株（米国・全世界）',r:o=>(1+o.us)*(1+o.fx)-1},
+ {k:'jb',n:'日本の債券',r:o=>o.jb},
+ {k:'fb',n:'外国債券',r:o=>(1+o.fb)*(1+o.fx)-1},
+ {k:'gold',n:'金',r:o=>(1+o.gold)*(1+o.fx)-1},
+ {k:'cash',n:'円の預金・現金',r:()=>0},
+ {k:'fc',n:'外貨預金',r:o=>o.fx},
+ {k:'reit',n:'不動産・REIT',r:o=>o.reit},
+ {k:'cr',n:'暗号資産',r:o=>o.cr}
+];
+
+const HIST=[
+ {n:'2026年10〜12月（今回、進行中）',v:.118,r:'—'},
+ {n:'通常の調整',v:.15,r:'数か月'},
+ {n:'2022年 利上げ',v:.25,r:'約2年'},
+ {n:'2024年8月 日経平均',v:.26,r:'—'},
+ {n:'2020年 コロナ',v:.34,r:'約5か月'},
+ {n:'2008年 金融危機',v:.57,r:'約5年半'},
+ {n:'2000年 NASDAQ',v:.78,r:'約15年'},
+ {n:'1990年 日経平均',v:.82,r:'約34年'},
+ {n:'1929年 ダウ',v:.89,r:'約25年'}
+];
+
+const TL=[
+ ['7月上旬','イランとの停戦が崩れる'],['7月30〜31日','約164円で日本が介入、翌日に日米協調介入'],['9月','FRBが利上げに転じる'],['10月6日','S&P500 が最高値 7,819'],
+ ['10月7日','日本10年国債 3.111%'],['11月3日','米中間選挙、民主党が両院を制する見通しと報道'],['11月20日','S&P500 が調整局面入り'],['12月9日','FRB再利上げ 4.00〜4.25%'],['12月17〜18日','日銀会合（1.5%への利上げ予想）',1],['2027年1月10日','中国のレアアース規制の開始',1]
+];
+const CAL=['12月17〜18日：日銀の金融政策決定会合。利上げなら円キャリー巻き戻しの引き金を点検（市場の予想は 1.5% への利上げ）。',
+ '2027年1月1日：イランが、この日以降にイスラエルの港へ寄った船のホルムズ通航を止めると表明。原油の値動きを見る。',
+ '2027年1月10日：中国のレアアース輸出規制の開始（2か月延期されたもの）。',
+ '2027年1月の FOMC：追加利上げがあるか（FRB の12月の見通しでは、2027年末の政策金利の中央値は 4.6%）。',
+ '毎月：プライベートクレジット大手ファンドの解約制限、オフィス CMBS の延滞率、ハイイールド債スプレッドが 450bp を超えるか。'];
+
+const PRE=[
+ {id:'now',n:'いま（2026年12月）',ind:null,on:['aichain']},
+ {id:'calm',n:'楽観',ind:{cape:28,mag:26,hy:480,ust:3.9,jgb:1.8,jpy:145},on:[]},
+ {id:'pess',n:'悲観',ind:{cape:41,mag:37,hy:300,ust:5.4,jgb:3.5,jpy:170},on:['aichain','fedhike','pcredit']},
+ {id:'y2000',n:'2000年ITバブル型',ind:{cape:44},on:['aichain','rec']},
+ {id:'y2008',n:'2008年金融危機型',ind:{cape:27,hy:250},on:['pcredit','cre','rec']},
+ {id:'y2024',n:'2024年8月 円キャリー型',ind:{},on:['carry']},
+ {id:'worst',n:'最悪の重なり',ind:{cape:44,mag:40,hy:260,ust:5.5,jgb:4.5,jpy:175},on:['aichain','pcredit','taiwan','yen','rec']}
+];
+
+/* ---------- 状態 ---------- */
+const PF0={jp:200,fs:350,jb:50,fb:50,gold:50,cash:250,fc:0,reit:0,cr:50};
+const PF20=PF0; /* 比較用の初期値は「いま」と同じ（推奨の配分を示さない） */
+const fresh=()=>({ind:clone(BASE.ind),on:['aichain'],tv:{},cname:'自分で作る引き金',pf:clone(PF0),pf2:clone(PF20),biz:{sales:3000,buy:800,dem:-10},drift:7,ov:50,
+  fis:{mode:'link',r:BASE.ind.jgb,debt:BASE.fis.debt,tax:BASE.fis.tax,eff:BASE.fis.eff,mat:BASE.fis.mat,g:BASE.fis.g,dg:BASE.fis.dg},preset:'now'});
+let S=(()=>{const h=window.claude?.hot?.data;const s=(h&&h.ind&&h.datav===DATA_V)?h:LS.get('qvcs2.state',null);if(!s||!s.ind)return fresh();const f=fresh();for(const k of Object.keys(f)){if(s[k]!==undefined)f[k]=(typeof f[k]==='object'&&!Array.isArray(f[k]))?Object.assign(f[k],s[k]):s[k]}return f})();
+try{window.claude?.hot?.snapshot?.(()=>({...S,datav:DATA_V}))}catch(e){}
+
+let hist=[],last=JSON.stringify(S);
+function commit(){const c=JSON.stringify(S);if(c!==last){hist.push(last);if(hist.length>60)hist.shift();last=c;$('undo').disabled=false}LS.set('qvcs2.state',S)}
+
+const tv=id=>{const t=TRG.find(x=>x.id===id);const o=Object.assign({p:t.p},t.s,S.tv[id]||{});return o};
+
+/* ---------- 計算 ---------- */
+function frag(ind){
+  const parts=IND.map(d=>{const f=clamp((ind[d.k]-d.safe)/(d.danger-d.safe),0,1);return {d,f,pts:f*d.w}});
+  const t=parts.reduce((a,b)=>a+b.pts,0);return {parts,t,m:0.8+1.4*t/100};
+}
+function band(t){return t<30?'安定':t<50?'警戒':t<70?'危険':'極めて危険'}
+function shock(ids,m){
+  const r={us:1,jp:1,fx:1,gold:1,fb:1,jb:1,reit:1,cr:1,oil:1};let dU=0,dJ=0;const steps=[];
+  const ov=clamp((S.ov??50)/100,0,1);
+  const ord=ids.slice().sort((a,b)=>Math.abs(+tv(b).us||0)-Math.abs(+tv(a).us||0));
+  ord.forEach((id,i)=>{const s=tv(id);const f=i?ov:1;for(const k in r)r[k]*=1+f*(+s[k]||0)/100;dU+=f*(+s.dU||0);dJ+=f*(+s.dJ||0);steps.push({id,us:r.us-1,f})});
+  const base={};for(const k in r)base[k]=r[k]-1;
+  const out=Object.assign({},base);
+  for(const k in RISKY)if(out[k]<0)out[k]=Math.max(out[k]*m,-RISKY[k]);
+  return {base,out,dU,dJ,steps};
+}
+function pfRes(pf,o){
+  const rows=PF.map(a=>{const v=Math.max(0,+pf[a.k]||0);const r=a.r(o);return {a,v,r,d:v*r}});
+  const tot=rows.reduce((s,x)=>s+x.v,0),chg=rows.reduce((s,x)=>s+x.d,0);
+  return {rows,tot,chg,ret:tot?chg/tot:0};
+}
+function probDist(m){
+  const L=TRG.filter(t=>(+tv(t.id).p||0)>0);const n=L.length;const out=[];
+  for(let mask=0;mask<(1<<n);mask++){
+    let p=1;const ids=[];
+    for(let i=0;i<n;i++){const pi=clamp((+tv(L[i].id).p||0)/100,0,1);if(mask&(1<<i)){p*=pi;ids.push(L[i].id)}else p*=1-pi}
+    if(p<1e-9)continue;
+    const o=Object.assign({},shock(ids,m).out);const d=(+S.drift||0)/100;
+    for(const k of ['us','jp','reit','cr'])o[k]=(1+o[k])*(1+d)-1;for(const k of ['gold','fb','jb'])o[k]=(1+o[k])*1.02-1;
+    out.push({p,ret:pfRes(S.pf,o).ret,us:o.us,n:ids.length});
+  }
+  return {L,out};
+}
+function fiscal(r,f){
+  let e=+f.eff,D=+f.debt,T=+f.tax;const rows=[{y:2026,v:D*e/100/T}];
+  const M=Math.max(1,+f.mat);
+  for(let y=2027;y<=2036;y++){const nD=D*(1+(+f.dg)/100);e=(e*D*(1-1/M)+r*(D/M+nD-D))/nD;D=nD;T*=1+(+f.g)/100;rows.push({y,v:D*e/100/T,int:D*e/100,T})}
+  return rows;
+}
+
+/* ---------- 画面の組み立て ---------- */
+$('tl').innerHTML=TL.map(t=>`<div class="${t[2]?'fut':''}"><b>${t[0]}</b>${t[1]}</div>`).join('');
+$('cal').innerHTML=CAL.map(t=>`<li>${t}</li>`).join('');
+$('pre').innerHTML=PRE.map(p=>`<button type="button" data-p="${p.id}" aria-pressed="false">${p.n}</button>`).join('');
+
+function trackBg(d){
+  const P=v=>clamp((v-d.min)/(d.max-d.min)*100,0,100).toFixed(1)+'%';
+  const a=P(d.safe),b=P(d.warn),c=P(d.danger);
+  return d.danger>d.safe
+   ?`linear-gradient(90deg,var(--line) 0 ${a},var(--r1) ${a} ${b},var(--r2) ${b} ${c},var(--r3) ${c} 100%)`
+   :`linear-gradient(90deg,var(--r3) 0 ${c},var(--r2) ${c} ${b},var(--r1) ${b} ${a},var(--line) ${a} 100%)`;
+}
+function buildInds(){
+  $('inds').innerHTML=IND.map(d=>`<div class="ind">
+   <div class="top"><span><span class="nm">${d.n}</span><br><span class="ms">${d.m}</span></span><span class="v n"><span id="v-${d.k}"></span><small>${d.u}</small></span></div>
+   <div class="rng"><input type="range" id="ind.${d.k}" min="${d.min}" max="${d.max}" step="${d.st}" style="--trk:${trackBg(d)}" aria-label="${d.n}"><i class="tick" id="tk-${d.k}"></i>
+   <div class="tl2"><span>${fmt(d.min)}</span><span>最新 ${fmt(BASE.ind[d.k],d.d)}</span><span>${fmt(d.max)}</span></div></div>
+   <p class="h">${d.h}</p></div>`).join('');
+  IND.forEach(d=>{$('tk-'+d.k).style.left=`calc(${clamp((BASE.ind[d.k]-d.min)/(d.max-d.min),0,1)*100}% + ${12-24*clamp((BASE.ind[d.k]-d.min)/(d.max-d.min),0,1)}px - 1px)`});
+}
+function buildTrgs(){
+  $('trgs').innerHTML=TRG.map(t=>`<article class="trg" id="t-${t.id}">
+    <button type="button" class="tg" data-t="${t.id}" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><span><span class="tn" id="tn-${t.id}">${esc(t.custom?S.cname:t.n)}</span><span class="sh" id="ts-${t.id}"></span></span></button>
+    <p>${t.d}</p><div class="who">${t.custom?t.who:'関連：'+t.who}</div>
+    <label class="prob"><span>起きる確率（1年）</span><input type="range" id="t.${t.id}.p" min="0" max="60" step="1" aria-label="${esc(t.n)}の確率"><b class="n" id="tp-${t.id}"></b></label>
+    <details class="adj"><summary>衝撃の大きさを調整</summary>
+      ${t.custom?`<input type="text" class="cname" id="cname" aria-label="引き金の名前">`:''}
+      <div class="adjg">${SK.map(([k,l])=>`<label>${l}${k[0]==='d'?'':'（%）'}<input type="number" id="t.${t.id}.${k}" step="1"></label>`).join('')}</div>
+      <button type="button" class="btn" data-rt="${t.id}">初期値に戻す</button>
+    </details></article>`).join('');
+}
+function buildPf(){
+  $('pfl').innerHTML=`<span class="hd">資産</span><span class="hd">いま（万円）</span><span class="hd">比較用（万円）</span>`+
+   PF.map(a=>`<span>${a.n}</span><input type="number" id="pf.${a.k}" step="10" min="0" aria-label="${a.n} いま"><input type="number" id="pf2.${a.k}" step="10" min="0" aria-label="${a.n} 比較用">`).join('')+
+   `<span class="sum">合計</span><span class="sum n" id="pft"></span><span class="sum n" id="pft2"></span>`;
+}
+function buildBase(){
+  const F=[['asof','日付','date'],['ind.cape','シラーPER（倍）'],['ind.mag','大型テック7社の比率（%）'],['ind.hy','ハイイールド債スプレッド（bp）'],['ind.ust','米10年（%）'],['ind.jgb','日本10年（%）'],['ind.jpy','ドル円（円）'],
+   ['mkt.spx','S&P500'],['mkt.spxHi','S&P500 の最高値'],['mkt.nk','日経平均'],['mkt.gold','金（ドル/オンス）'],['mkt.btc','ビットコイン（ドル）'],['mkt.brent','ブレント原油（ドル）'],
+   ['fis.debt','普通国債残高（兆円）'],['fis.tax','税収（兆円）'],['fis.eff','国債の平均金利（%）'],['fis.mat','平均残存期間（年）']];
+  $('basef').innerHTML=F.map(([k,l,t])=>`<label>${l}<input type="${t||'number'}" id="b.${k}" step="any"></label>`).join('');
+  F.forEach(([k])=>{const [a,b]=k.split('.');$('b.'+k).value=b?BASE[a][b]:BASE[a]});
+}
+
+function syncInputs(){
+  IND.forEach(d=>$('ind.'+d.k).value=S.ind[d.k]);
+  TRG.forEach(t=>{const v=tv(t.id);$(`t.${t.id}.p`).value=v.p;SK.forEach(([k])=>$(`t.${t.id}.${k}`).value=v[k]);
+    const on=S.on.includes(t.id);$('t-'+t.id).classList.toggle('on',on);$('t-'+t.id).querySelector('.tg').setAttribute('aria-pressed',on)});
+  if($('cname'))$('cname').value=S.cname;$('tn-custom').textContent=S.cname;
+  PF.forEach(a=>{$('pf.'+a.k).value=S.pf[a.k];$('pf2.'+a.k).value=S.pf2[a.k]});
+  ['sales','buy','dem'].forEach(k=>$('biz.'+k).value=S.biz[k]);$('drift').value=S.drift;$('ov').value=S.ov;
+  ['r','debt','tax','eff','mat','g','dg'].forEach(k=>$('fis.'+k).value=S.fis[k]);
+  document.querySelectorAll('#fmode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===S.fis.mode));
+  document.querySelectorAll('#pre button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===S.preset));
+}
+
+/* ---------- 描画 ---------- */
+let R={};
+function render(){
+  const F=frag(S.ind);const sh=shock(S.on,F.m);const o=sh.out;
+  R={F,sh};
+  /* もろさ */
+  IND.forEach(d=>$('v-'+d.k).textContent=fmt(S.ind[d.k],d.d));
+  $('sc').textContent=Math.round(F.t);$('scl').textContent=band(F.t);$('mul').textContent='×'+F.m.toFixed(2);
+  $('parts').innerHTML=F.parts.map(p=>`<div><span>${p.d.n}</span><span class="bar"><i style="width:${p.f*100}%"></i></span><span class="n" style="text-align:right">${p.pts.toFixed(1)}/${p.d.w}</span></div>`).join('');
+  $('scc').textContent=F.t>=70?'多くの指標が極端な水準。小さな衝撃でも「調整」で済まず「暴落」になりやすい状態です。':F.t>=50?'相場は伸びきった状態。悪い知らせへの反応が大きくなりやすい局面です。':F.t>=30?'一部に過熱があります。まだ致命的ではありません。':'比較的落ち着いた水準です。';
+
+  /* 引き金カード */
+  TRG.forEach(t=>{const v=tv(t.id);$('tp-'+t.id).textContent=v.p+'%';
+    $('ts-'+t.id).textContent=`初期ショック 米国株 ${sg(v.us/100)}${Math.abs(v.us)}%・日本株 ${sg(v.jp/100)}${Math.abs(v.jp)}%・ドル円 ${sg(v.fx/100)}${Math.abs(v.fx)}%`});
+
+  /* 下落 */
+  const us=o.us,dd=-us;
+  $('ddx').textContent=S.on.length?pc(us):'0%';
+  const bt=dd<.005?'引き金を選んでください':dd<.15?'軽い調整':dd<.25?'調整':dd<.4?'深刻な下落':dd<.6?'暴落':'歴史的な暴落（1929・2000年級）';
+  $('ddt').textContent=bt;
+  const fromHi=1-(BASE.mkt.spx/BASE.mkt.spxHi)*(1+us);
+  $('ddy').textContent=S.on.length?`10月の最高値から数えると ${pc(-fromHi)}`:'';
+  /* 積み上げ */
+  const w=[];let prev=0;
+  sh.steps.forEach(s=>{const t=TRG.find(x=>x.id===s.id);w.push({n:(t.custom?S.cname:t.n)+(s.f<1?`（重なりで${Math.round(s.f*100)}%）`:''),a:prev,b:-s.us,c:''});prev=-s.us});
+  if(sh.steps.length){w.push({n:`もろさで増幅 ×${F.m.toFixed(2)}`,a:prev,b:dd,c:'amp'});w.push({n:'合計の下落',a:0,b:dd,c:'tot'})}
+  $('wf').innerHTML=w.length?w.map(x=>{const l=Math.min(x.a,x.b),wd=Math.abs(x.b-x.a);return `<div><span>${esc(x.n)}</span><span class="track"><i class="${x.c}" style="left:${l*100}%;width:${Math.max(wd*100,.6)}%"></i></span><span class="val n">${x.c==='amp'?pc(-(x.b-x.a)):pc(-x.b)}</span></div>`}).join(''):'<p class="note">引き金を1つ以上選ぶと、ここに積み上がりが出ます。</p>';
+  /* シナリオ後の世界 */
+  const M=BASE.mkt,AF=[
+   ['S&P500',M.spx,M.spx*(1+o.us),0,o.us],['日経平均',M.nk,M.nk*(1+o.jp),0,o.jp],['ドル円（円）',S.ind.jpy,S.ind.jpy*(1+o.fx),1,o.fx],
+   ['金（ドル/オンス）',M.gold,M.gold*(1+o.gold),0,o.gold],['ビットコイン（ドル）',M.btc,M.btc*(1+o.cr),0,o.cr],['ブレント原油（ドル）',M.brent,M.brent*(1+o.oil),1,o.oil],
+   ['米10年金利（%）',S.ind.ust,S.ind.ust+sh.dU/100,2,null],['日本10年金利（%）',S.ind.jgb,S.ind.jgb+sh.dJ/100,2,null]];
+  $('after').tBodies[0].innerHTML=AF.map(([n,a,b,d,r])=>{const ch=r===null?((b-a)>=0?'+':'−')+Math.abs((b-a)*100).toFixed(0)+'bp':pc(r);const cl=r===null?'':(r<-0.0005?'dn':r>0.0005?'up':'');return `<tr><td>${n}</td><td class="n">${fmt(a,d)}</td><td class="n">${fmt(Math.max(b,0),d)}</td><td class="n ${cl}">${ch}</td></tr>`}).join('');
+  /* 過去との比較 */
+  const H=HIST.map(h=>Object.assign({},h));if(S.on.length)H.push({n:'あなたのシナリオ（米国株）',v:dd,r:'',me:1});H.sort((a,b)=>a.v-b.v);
+  $('hist').innerHTML=H.map(h=>`<div><span class="${h.me?'me':''}">${esc(h.n)}${h.r&&h.r!=='—'?`<small>回復 ${h.r}</small>`:''}</span><span class="track"><i class="${h.me?'me':'g'}" style="left:0;width:${h.v*100}%"></i></span><span class="val n ${h.me?'me':''}">${pc(-h.v)}</span></div>`).join('');
+
+  /* 資産 */
+  const P1=pfRes(S.pf,o),P2=pfRes(S.pf2,o);
+  $('pft').textContent=fmt(P1.tot)+'万円';$('pft2').textContent=fmt(P2.tot)+'万円';
+  $('pfx').textContent=man(P1.chg);$('pfx').style.color=P1.chg<0?'var(--loss)':'var(--navy)';
+  $('pfy').innerHTML=`${fmt(P1.tot)}万円 → <b class="n">${fmt(P1.tot+P1.chg)}万円</b>（${pc(P1.ret,1)}）`;
+  const mx=Math.max(1,...P1.rows.map(x=>Math.abs(x.d)));const neg=P1.rows.some(x=>x.d<0),pos=P1.rows.some(x=>x.d>0);
+  const z=neg&&pos?50:neg?100:0;
+  const rows=P1.rows.filter(x=>x.v>0).sort((a,b)=>a.d-b.d);
+  $('pfd').innerHTML=rows.length?rows.map(x=>{const wd=Math.abs(x.d)/mx*(neg&&pos?50:100);const l=x.d<0?z-wd:z;return `<div style="--z:${z}%"><span>${x.a.n}<small class="note" style="display:block">${pc(x.r,0)}</small></span><span class="track"><i class="${x.d<0?'':'pos'}" style="left:${l}%;width:${Math.max(wd,.4)}%"></i></span><span class="val n ${x.d<0?'dn':x.d>0?'up':''}">${man(x.d)}</span></div>`}).join(''):'<p class="note">金額を入れてください。</p>';
+  const diff=P2.chg-P1.chg;
+  $('pfc').innerHTML=`<div><span>比較用の配分での増減</span><b class="n ${P2.chg<0?'dn':'up'}">${man(P2.chg)}</b><span>${pc(P2.ret,1)}</span></div><div><span>比較用の配分との差</span><b class="n">${man(diff)}</b><span>${Math.abs(diff)<0.5?'同じ配分です':diff>0?'比較用の配分のほうが減りが小さい':'いまの配分のほうが減りが小さい'}</span></div>`;
+  /* 事業 */
+  const B=S.biz,sales=+B.sales||0,buy=+B.buy||0,dem=(+B.dem||0)/100;
+  const ns=sales*(1+o.fx)*(1+dem),nb=buy*(1+o.fx);
+  const db=(ns-sales)-(nb-buy);
+  $('bizo').innerHTML=`ドル円 ${pc(o.fx)}・需要 ${pc(dem)} のとき、売上は ${fmt(sales)}→<b class="n">${fmt(ns)}万円</b>、仕入は ${fmt(buy)}→<b class="n">${fmt(nb)}万円</b>。粗利の増減は <b class="n ${db<0?'dn':'up'}">${man(db)}</b>（年）。${o.fx<-0.001?'危機で円高に振れると、輸出の円換算の売上が目減りします。':o.fx>0.001?'円安は輸出の円換算を押し上げますが、輸入の原材料や燃料の値上がりに注意。':''}`;
+
+  /* 確率 */
+  const PD=probDist(F.m);let E=0,EU=0,P0=0,PU30=0,PL20=0;
+  PD.out.forEach(x=>{E+=x.p*x.ret;EU+=x.p*x.us;if(x.n===0)P0+=x.p;if(x.us<=-0.3)PU30+=x.p;if(x.ret<=-0.2)PL20+=x.p});
+  const so=PD.out.slice().sort((a,b)=>a.ret-b.ret);let acc=0,v5=0;for(const x of so){acc+=x.p;if(acc>=0.05){v5=x.ret;break}}
+  R.prob={E,P0,PU30,PL20,v5};
+  $('pbk').innerHTML=[
+    ['1年の期待値（仮置きの確率で計算）',pc(E,1),man(E*P1.tot)],
+    ['悪いほうから5%の線',pc(v5,1),man(v5*P1.tot)],
+    ['資産が20%以上減る確率',(PL20*100).toFixed(0)+'%',''],
+    ['米国株が30%以上下がる確率',(PU30*100).toFixed(0)+'%',''],
+    ['どの引き金も引かれない確率',(P0*100).toFixed(0)+'%','']
+  ].map(([a,b,c])=>`<div><span>${a}</span><b class="n ${b[0]==='−'?'dn':''}">${b}</b><span>${c}</span></div>`).join('');
+  $('pbn').textContent=`確率を入れた引き金 ${PD.L.length}個、組み合わせ ${fmt(2**PD.L.length)}通り。確率は仮置きなので、自分の見立てに変えてください。`;
+  const bins=new Array(17).fill(0);
+  PD.out.forEach(x=>{const i=Math.abs(x.ret)<0.0005?12:clamp(Math.floor((x.ret+0.6)/0.05),0,16);bins[i]+=x.p});
+  const bm=Math.max(...bins,0.0001);
+  $('hg').innerHTML=bins.map((b,i)=>{const lo=-60+i*5;const c=lo>=0?'pos':'';return `<i class="${c}" style="height:${b/bm*100}%" title="${lo}〜${lo+5}%：${(b*100).toFixed(1)}%"></i>`}).join('');
+
+  /* 一覧表 */
+  const rowsH=TRG.filter(t=>!t.custom||Object.keys(S.tv.custom||{}).some(k=>k!=='p'&&+S.tv.custom[k])).map(t=>{const s2=shock([t.id],F.m).out;const p=pfRes(S.pf,s2);
+    const g=(1+s2.gold)*(1+s2.fx)-1;return {t,c:[s2.us,s2.jp,s2.fx,g,s2.cr,p.ret],amt:p.chg,p:tv(t.id).p}});
+  const cell=(v,fx)=>{const a=Math.min(Math.abs(v)/(fx?0.15:0.4),1);const col=v<0?'var(--loss)':'var(--navy)';const strong=a>0.55;
+    return `<td class="${strong?'str':'c'}" style="background:color-mix(in srgb,${col} ${Math.round(a*85)}%,transparent)">${fx?(v>0?'円安 ':v<0?'円高 ':'')+Math.abs(v*100).toFixed(0)+'%':pc(v)}</td>`};
+  $('hm').tBodies[0].innerHTML=rowsH.map(x=>`<tr data-t="${x.t.id}" tabindex="0"><td>${esc(x.t.custom?S.cname:x.t.n)}</td>${x.c.map((v,i)=>cell(v,i===2)).join('')}<td class="n ${x.amt<0?'dn':'up'}">${man(x.amt)}</td><td class="n">${x.p}%</td></tr>`).join('');
+
+  /* 財政 */
+  const rr=S.fis.mode==='link'?clamp(S.ind.jgb+sh.dJ/100,0,8):+S.fis.r;
+  if(S.fis.mode==='link'){S.fis.r=Math.round(rr*100)/100;$('fis.r').value=rr}
+  $('fis.r').disabled=S.fis.mode==='link';
+  $('fr-v').innerHTML=rr.toFixed(2)+'<small>%</small>';
+  const FS=fiscal(rr,S.fis),FB=fiscal(S.ind.jgb,S.fis);const L10=FS[FS.length-1];
+  $('f10').textContent=(L10.v*100).toFixed(0)+'%';
+  const full=(+S.fis.debt)*rr/100/(+S.fis.tax);
+  $('fsub').innerHTML=`利払い 約<b class="n">${fmt(L10.int,1)}兆円</b>／税収 約<b class="n">${fmt(L10.T,1)}兆円</b>（2036年度）。いまの残高を全部この金利で借り換えた場合は <b class="n">${(full*100).toFixed(0)}%</b>。`;
+  const r50=0.5*S.fis.tax/S.fis.debt*100,r100=S.fis.tax/S.fis.debt*100;
+  $('fnote').textContent=`全部を借り換えたとして、税収の半分が利払いに消えるのは金利 約${r50.toFixed(1)}%、全部が消えるのは約${r100.toFixed(1)}%。2027年度概算要求の利払い（利子及割引料）は 16.6兆円、想定金利は 3.8% と報道。`;
+  R.fis={rr,L10,full};
+  drawF(FS,FB,rr);
+
+  /* だから何 */
+  sowhat(F,sh,P1);
+  /* 見出しの結論 */
+  const pn=S.on.map(id=>{const t=TRG.find(x=>x.id===id);return t.custom?S.cname:t.n.replace(/（.*）/,'')});
+  $('find').innerHTML=`いまの市場のもろさは <b>${Math.round(F.t)}点（${band(F.t)}）</b>。`+(S.on.length?`「${esc(pn.slice(0,2).join('」と「'))}」${pn.length>2?`ほか${pn.length-2}件`:''}が起きた場合、米国株は <b>${pc(us)}</b>、見本の資産は <b>${pc(P1.ret,1)}</b>（${man(P1.chg)}）。`:'引き金を選ぶと、株と資産への影響が出ます。');
+  $('asof').textContent=`初期値：${BASE.asof.replace(/^(\d+)-0?(\d+)-0?(\d+)$/,'$1年$2月$3日')}時点で確認できた市場データ（出典は末尾）。確率と衝撃の数字は作成者の仮置きで、予測でも投資助言でもありません。`;
+  renderSaved();
+  LS.set('qvcs2.state',S);
+}
+
+function drawF(FS,FB,rr){
+  const svg=$('fchart');const W=svg.clientWidth||600,H=300,pl=44,nar=W<520,pr=nar?12:150,pt=14,pb=28;const lx=nar?W-pr:W-pr+6,ta=nar?'end':'start';
+  const ymax=Math.max(1.1,...FS.map(x=>x.v),...FB.map(x=>x.v))*1.05;
+  const X=y=>pl+(y-2026)/10*(W-pl-pr),Y=v=>pt+(1-v/ymax)*(H-pt-pb);
+  const cs=getComputedStyle(document.body);const ink=cs.color;
+  let g='';
+  [0,.25,.5,.75,1].filter(v=>v<=ymax).forEach(v=>{g+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" stroke-opacity="${v===1?.5:.12}" ${v===1?'stroke-dasharray="5 4"':''}/><text x="${pl-6}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="currentColor" fill-opacity=".7">${v*100}%</text>`});
+  g+=`<text x="${lx}" y="${Y(1)+(nar?-6:4)}" text-anchor="${ta}" font-size="12" fill="currentColor" fill-opacity=".8">税収の全部</text>`;
+  (nar?[2026,2031,2036]:[2026,2028,2030,2032,2034,2036]).forEach(y=>{g+=`<text x="${X(y)}" y="${H-8}" text-anchor="${y===2036&&nar?'end':y===2026&&nar?'start':'middle'}" font-size="12" fill="currentColor" fill-opacity=".7">${y}</text>`});
+  const path=a=>a.map((p,i)=>`${i?'L':'M'}${X(p.y).toFixed(1)},${Y(p.v).toFixed(1)}`).join('');
+  const same=Math.abs(rr-S.ind.jgb)<0.01;
+  if(!same)g+=`<path d="${path(FB)}" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="2.5"/>`;
+  g+=`<path d="${path(FS)}" fill="none" stroke="var(--navy)" stroke-width="3.5"/>`;
+  const ya=Y(FS[10].v),yb=Y(FB[10].v);let la=ya,lb=yb;if(!same&&Math.abs(ya-yb)<22){const md=(ya+yb)/2;if(ya<=yb){la=md-11;lb=md+11}else{la=md+11;lb=md-11}}
+  if(nar){la-=14;lb-=14;if(!same&&Math.abs(la-lb)<18){if(ya<=yb){la=Math.min(ya,yb)-30;lb=la+17}else{lb=Math.min(ya,yb)-30;la=lb+17}}}
+  if(Math.abs(la-Y(1))<16)la+=la>Y(1)?16:-16;
+  g+=`<text x="${lx}" text-anchor="${ta}" y="${la+4}" font-size="13" font-weight="700" fill="var(--navy)">設定 ${rr.toFixed(2)}% → ${(FS[10].v*100).toFixed(0)}%</text>`;
+  if(!same)g+=`<text x="${lx}" text-anchor="${ta}" y="${lb+4}" font-size="12" fill="currentColor" fill-opacity=".75">いま ${(+S.ind.jgb).toFixed(2)}% → ${(FB[10].v*100).toFixed(0)}%</text>`;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=g;svg.style.color=ink;
+}
+const ro=new ResizeObserver(()=>{if(R.fis){render()}});
+
+function sowhat(F,sh,P1){
+  const b=band(F.t);const dd=-sh.out.us;
+  $('swl').textContent=`いまの設定：脆弱性 ${Math.round(F.t)}点（${b}）、選んだ引き金 ${S.on.length}個、米国株 ${S.on.length?pc(sh.out.us):'変化なし'}、あなたの資産 ${pc(P1.ret,1)}。仮置きの確率で計算した1年の期待値は ${pc(R.prob.E,1)}、悪いほうから5%の線は ${pc(R.prob.v5,1)}。`;
+  const top=F.parts.slice().sort((a,c)=>c.pts-a.pts).slice(0,2).map(p=>p.d.n);
+  $('sw1').textContent=`点数を押し上げているのは「${top.join('」と「')}」。${F.t>=50?'衝撃は約'+F.m.toFixed(1)+'倍に増幅されます。株はすでに最高値から約12%下げましたが、割高度はまだ歴史的に高い水準です。':'増幅は小さめですが、金利や円が動けば点数はすぐ上がります。'}`;
+  $('sw2').textContent=S.on.length?`米国株 ${pc(sh.out.us)}・日本株 ${pc(sh.out.jp)}・ドル円 ${pc(sh.out.fx)}。${dd>=.6?'1929年・2000年級の規模です。':dd>=.4?'回復に数年かかる「暴落」の規模です。':dd>=.25?'2022年や2020年並みの深刻な下落です。':'通常の調整の範囲です。'}${sh.out.fx<-0.02?'円高に振れるため、外国の資産は円で見るとさらに目減りします。':sh.out.fx>0.02?'円安に振れるため、円の預金の実質的な価値が下がります。':''}`:'引き金を選ぶと、ここに結果の意味が出ます。';
+  const worst=P1.rows.slice().sort((a,c)=>a.d-c.d)[0];
+  $('sw3').textContent=P1.tot?`${man(P1.chg)}（${pc(P1.ret,1)}）。いちばん効くのは「${worst.a.n}」（${man(worst.d)}）。比較用の配分では ${man(pfRes(S.pf2,sh.out).chg)}。`:'金額を入れると、ここに結果が出ます。';
+  const f=R.fis;
+  $('sw4').textContent=`金利 ${f.rr.toFixed(2)}% が続くと、10年後に利払いは税収の約${(f.L10.v*100).toFixed(0)}%。いまは税収が過去最高（2025年度 84.2兆円）で持ちこたえていますが、借り換えが進むほど重くなります。`;
+  const st=(d,v)=>{const f2=clamp((v-d.safe)/(d.danger-d.safe),0,1);const wf=clamp((d.warn-d.safe)/(d.danger-d.safe),0,1);return f2>=1?'<span class="ng">危険の線を越えた</span>':f2>=wf?'<span class="ng">警戒</span>':'<span class="ok">平常</span>'};
+  $('wl').tBodies[0].innerHTML=IND.map(d=>`<tr><td>${d.n}<br><span class="note">${d.m}</span></td><td class="n">${fmt(BASE.ind[d.k],d.d)}${d.u}</td><td class="n">${fmt(S.ind[d.k],d.d)}${d.u}</td><td class="n">${fmt(d.warn,d.d)}${d.u}</td><td class="n">${fmt(d.danger,d.d)}${d.u}</td><td>${st(d,S.ind[d.k])}</td></tr>`).join('');
+}
+
+/* ---------- 保存 ---------- */
+let SV=LS.get('qvcs2.saved',[]);
+function summarize(){
+  const F=R.F,sh=R.sh,P1=pfRes(S.pf,sh.out);
+  return {sc:Math.round(F.t),b:band(F.t),on:S.on.map(id=>{const t=TRG.find(x=>x.id===id);return t.custom?S.cname:t.n.replace(/（.*）/,'')}),us:sh.out.us,fx:sh.out.fx,ret:P1.ret,chg:P1.chg,E:R.prob.E};
+}
+function renderSaved(){
+  $('sve').style.display=SV.length?'none':'';
+  $('svt').tBodies[0].innerHTML=SV.map((s,i)=>`<tr><td><b>${esc(s.name)}</b></td><td class="n">${s.r.sc}点</td><td style="text-align:left">${esc(s.r.on.join('、')||'なし')}</td><td class="n dn">${pc(s.r.us)}</td><td class="n">${pc(s.r.fx)}</td><td class="n ${s.r.chg<0?'dn':'up'}">${man(s.r.chg)}</td><td class="n">${pc(s.r.E,1)}</td><td><button class="btn" type="button" data-ld="${i}">読み込む</button> <button class="btn" type="button" data-del="${i}">削除</button></td></tr>`).join('');
+}
+
+/* ---------- 操作 ---------- */
+let raf=0;const later=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;render()})};
+function setPath(id,v){
+  const p=id.split('.');
+  if(p[0]==='t'){S.tv[p[1]]=S.tv[p[1]]||{};S.tv[p[1]][p[2]]=v;return}
+  if(p[0]==='ind'||p[0]==='pf'||p[0]==='pf2'||p[0]==='biz'||p[0]==='fis')S[p[0]][p[1]]=v;
+}
+document.addEventListener('input',e=>{
+  const el=e.target;if(!el.id)return;
+  if(el.id==='drift'||el.id==='ov'){S[el.id]=el.value===''?0:+el.value;later();return}
+  if(el.id==='cname'){S.cname=el.value||'自分で作る引き金';$('tn-custom').textContent=S.cname;later();return}
+  if(/^(ind|t|pf|pf2|biz|fis)\./.test(el.id)){
+    const v=el.value===''?0:+el.value;if(!isFinite(v))return;setPath(el.id,v);
+    if(el.id.startsWith('ind.'))S.preset='';
+    if(el.id==='fis.r')S.fis.mode='man';
+    later();
+  }
+});
+document.addEventListener('change',e=>{if(e.target.id&&!e.target.id.startsWith('b.'))commit();if(e.target.id.startsWith('ind.'))document.querySelectorAll('#pre button').forEach(b=>b.setAttribute('aria-pressed','false'))});
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-t]');
+  if(t&&t.classList.contains('tg')){const id=t.dataset.t;S.on=S.on.includes(id)?S.on.filter(x=>x!==id):[...S.on,id];S.preset='';syncInputs();render();commit();return}
+  if(t&&t.tagName==='TR'){S.on=[t.dataset.t];S.preset='';syncInputs();render();commit();$('trig').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});return}
+  const rt=e.target.closest('[data-rt]');if(rt){delete S.tv[rt.dataset.rt];if(rt.dataset.rt==='custom')S.cname='自分で作る引き金';syncInputs();render();commit();return}
+  const pr=e.target.closest('#pre button');if(pr){const P=PRE.find(x=>x.id===pr.dataset.p);S.ind=Object.assign(clone(BASE.ind),P.ind||{});S.on=P.on.slice();S.preset=P.id;syncInputs();render();commit();return}
+  const fm=e.target.closest('#fmode button');if(fm){S.fis.mode=fm.dataset.m;syncInputs();render();commit();return}
+  const ld=e.target.closest('[data-ld]');if(ld){const s=SV[+ld.dataset.ld];if(s){S=Object.assign(fresh(),clone(s.s));syncInputs();render();commit()}return}
+  const dl=e.target.closest('[data-del]');if(dl){SV.splice(+dl.dataset.del,1);LS.set('qvcs2.saved',SV);renderSaved();return}
+});
+document.addEventListener('keydown',e=>{const tr=e.target.closest?.('tr[data-t]');if(tr&&(e.key==='Enter'||e.key===' ')){e.preventDefault();tr.click()}});
+$('undo').onclick=()=>{if(!hist.length)return;S=JSON.parse(hist.pop());last=JSON.stringify(S);$('undo').disabled=!hist.length;syncInputs();render()};
+$('reset').onclick=()=>{S=fresh();syncInputs();render();commit()};
+$('svb').onclick=()=>{const name=$('svn').value.trim()||`シナリオ ${SV.length+1}`;SV.unshift({name,s:clone(S),r:summarize()});SV=SV.slice(0,20);LS.set('qvcs2.saved',SV);$('svn').value='';renderSaved();flash('保存しました')};
+function flash(m){$('cpm').textContent=m;setTimeout(()=>{$('cpm').textContent=''},2500)}
+async function copy(txt,m){try{await navigator.clipboard.writeText(txt);flash(m)}catch(e){$('imp').value=txt;$('imp').closest('details').open=true;flash('コピーできなかったので、下の欄に出しました')}}
+$('cpsum').onclick=()=>{const s=summarize(),F=R.F;
+  const lines=[`金融危機シナリオ・シミュレーター（初期値 ${BASE.asof}）`,`脆弱性スコア：${s.sc}点（${s.b}）、増幅 ×${F.m.toFixed(2)}`,`引き金：${s.on.join('、')||'なし'}`,
+   `米国株 ${pc(R.sh.out.us)}／日本株 ${pc(R.sh.out.jp)}／ドル円 ${pc(R.sh.out.fx)}／金(ドル) ${pc(R.sh.out.gold)}`,
+   `資産 ${fmt(pfRes(S.pf,R.sh.out).tot)}万円 → ${man(s.chg)}（${pc(s.ret,1)}）`,`仮置きの確率による1年の期待値 ${pc(R.prob.E,1)}、悪いほうから5%の線 ${pc(R.prob.v5,1)}、資産が20%以上減る確率 ${(R.prob.PL20*100).toFixed(0)}%`,
+   `日本の利払い÷税収（10年後、金利 ${R.fis.rr.toFixed(2)}%）：${(R.fis.L10.v*100).toFixed(0)}%`,'※下振れシナリオの試算であり、予測・投資助言ではありません。'];
+  copy(lines.join('\n'),'要約をコピーしました')};
+$('cpset').onclick=()=>copy(JSON.stringify({v:2,s:S}),'設定をコピーしました');
+$('impb').onclick=()=>{try{const o=JSON.parse($('imp').value);const s=o.s||o;if(!s.ind)throw 0;S=Object.assign(fresh(),s);syncInputs();render();commit();$('impm').textContent='読み込みました'}catch(e){$('impm').textContent='読み込めませんでした。コピーした文字をそのまま貼ってください。'}};
+$('bsave').onclick=()=>{const b=clone(BASE);document.querySelectorAll('#basef input').forEach(el=>{const [,a,c]=el.id.split('.');if(c){const v=+el.value;if(el.value!==''&&isFinite(v))b[a][c]=v}else if(el.value)b.asof=el.value});
+  BASE=b;LS.set('qvcs2.base',b);buildInds();syncInputs();render();$('bmsg').textContent='更新しました'};
+$('breset').onclick=()=>{BASE=clone(BASE0);LS.set('qvcs2.base',null);try{localStorage.removeItem('qvcs2.base')}catch(e){}buildBase();buildInds();syncInputs();render();$('bmsg').textContent='12月16日の値に戻しました'};
+
+/* 起動 */
+buildInds();buildTrgs();buildPf();buildBase();syncInputs();render();ro.observe($('fchart'));
+}
+</script>
+</body>
+</html>
